@@ -4727,27 +4727,6 @@ function extractInquiries() {
         return '';
     }
 
-    // Read the report date from the CREDIT REPORT DATE row in the report itself.
-    function getClientReportDate(reportDocument = document, reportWindow = window) {
-        const contexts = getClientReportContexts(reportDocument, reportWindow);
-        for (const doc of contexts.documents) {
-            const labels = doc.querySelectorAll('p,span,div');
-            for (const label of labels) {
-                if (String(label.textContent || '').replace(/\s+/g, ' ').trim().toUpperCase() !== 'CREDIT REPORT DATE:') continue;
-                let node = label;
-                for (let depth = 0; node && depth < 6; depth++, node = node.parentElement) {
-                    const dates = String(node.textContent || '').match(/\b\d{1,2}\/\d{1,2}\/\d{4}\b/g) || [];
-                    if (dates.length) return dates[0];
-                }
-            }
-        }
-        return '';
-    }
-
-    function tubolHistoryNameKey(value) {
-        return String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-    }
-
     function setExtractorClientHeading(panel, reportDocument = document, reportWindow = window) {
         const handle = panel.querySelector('#crc-drag-handle');
         if (!handle) return '';
