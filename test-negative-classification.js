@@ -25,7 +25,7 @@ function classify(creditor, fields, bureaus = ['experian']) {
     return api.classifyNegativeAccountType(creditor, fields, bureaus);
 }
 const openCollectionLabels = {
-    EX: {
+    exp: {
         'Account Rating': 'COLLECTION',
         'Account Status': 'OPEN',
         'Payment Status': 'COLLECTION',
@@ -35,34 +35,38 @@ const openCollectionLabels = {
 assert.equal(classify('CAPITAL ONE', openCollectionLabels), 'CHARGE OFF',
     'An OPEN account with generic COLLECTION wording from a non-agency creditor is CHARGE OFF');
 assert.equal(classify('CAPITAL ONE', {
-    EX: { ...openCollectionLabels.EX, 'Creditor Remarks': 'ACCOUNT CLOSED, CHARGED OFF ACCOUNT' }
+    exp: { ...openCollectionLabels.exp, 'Creditor Remarks': 'ACCOUNT CLOSED, CHARGED OFF ACCOUNT' }
 }), 'CHARGE OFF', 'Explicit charge-off wording must still take precedence');
 assert.equal(classify('Original Bank', {
-    EX: { 'Account Type': 'Collection Account', 'Account Status': 'CLOSED', 'Original Creditor': 'ORIGINAL BANK' }
+    exp: { 'Account Type': 'Collection Account', 'Account Status': 'CLOSED', 'Original Creditor': 'ORIGINAL BANK' }
 }), 'COLLECTION', 'Collection wording with Original Creditor details is COLLECTION');
+assert.equal(classify('Original Bank', { exp: { 'Account Rating': 'COLLECTION', 'Original Creditor Name': 'ORIGINAL BANK' } }), 'COLLECTION', 'Account Rating plus Original Creditor Name is COLLECTION');
+assert.equal(classify('Original Bank', { exp: { 'Account Type': 'Collection Account', 'Original Creditor': '' } }), 'COLLECTION', 'Original Creditor row label is enough even when CRC exposes no value');
+assert.equal(classify('Original Bank', { exp: { 'Account Rating': 'COLLECTION', 'Original Creditor': 'ORIGINAL BANK', 'Creditor Remarks': 'CHARGED OFF ACCOUNT' } }), 'COLLECTION', 'Original Creditor evidence takes priority over generic charge-off wording');
 assert.equal(classify('MIDLAND CREDIT', {
-    EX: { 'Account Status': 'OPEN', 'Payment Status': 'CURRENT' }
+    exp: { 'Account Status': 'OPEN', 'Payment Status': 'CURRENT' }
 }), 'COLLECTION', 'Known collection agencies remain COLLECTION');
 assert.equal(classify('Original Bank', {
-    EX: { 'Account Status': 'CLOSED' }
+    exp: { 'Account Status': 'CLOSED' }
 }), 'CLOSED LP', 'Closed without collection evidence remains CLOSED LP');
 assert.equal(classify('Original Bank', {
-    EX: { 'Account Type': 'Collection Account' }
+    exp: { 'Account Type': 'Collection Account' }
 }), 'CHARGE OFF', 'Collection wording without Original Creditor details is CHARGE OFF');
-assert.equal(classify('Original Bank', { EX: { 'Creditor Remarks': 'PLACED FOR COLLECTION' } }), 'COLLECTION');
-assert.equal(classify('Original Bank', { EX: { 'Creditor Remarks': 'OTHER COLLECTION AGENCIES' } }), 'COLLECTION');
-assert.equal(classify('Original Bank', { EX: { 'Account Status': 'OPEN' } }), 'OPEN LP');
-assert.equal(classify('Original Bank', { EX: { 'Account Status': 'CLOSED' } }), 'CLOSED LP');
-assert.equal(classify('Original Bank', { EX: { 'Account Status': 'OPEN', 'Creditor Remarks': 'CHAPTER 7 BANKRUPTCY' } }), 'INCLUDED IN BANKRUPTCY');
-assert.equal(classify('Original Bank', { EX: { 'Account Status': 'CLOSED', 'Creditor Remarks': 'REPOSSESSED' } }), 'Repossessed');
-assert.equal(classify('Original Bank', { EX: { 'Account Status': 'OPEN', 'Creditor Remarks': 'TRANSFERRED' } }), 'Transferred');
+assert.equal(classify('Original Bank', { exp: { 'Creditor Remarks': 'PLACED FOR COLLECTION' } }), 'CHARGE OFF', 'Generic collection wording without Original Creditor evidence is CHARGE OFF');
+assert.equal(classify('Original Bank', { exp: { 'Creditor Remarks': 'OTHER COLLECTION AGENCIES' } }), 'CHARGE OFF', 'Other collection agency wording without Original Creditor evidence is CHARGE OFF');
+assert.equal(classify('Original Bank', { exp: { 'Account Status': 'OPEN' } }), 'OPEN LP');
+assert.equal(classify('Original Bank', { exp: { 'Account Status': 'CLOSED' } }), 'CLOSED LP');
+assert.equal(classify('Original Bank', { exp: { 'Account Status': 'OPEN', 'Creditor Remarks': 'CHAPTER 7 BANKRUPTCY' } }), 'INCLUDED IN BANKRUPTCY');
+assert.equal(classify('Original Bank', { exp: { 'Account Status': 'CLOSED', 'Creditor Remarks': 'REPOSSESSED' } }), 'Repossessed');
+assert.equal(classify('Original Bank', { exp: { 'Account Status': 'OPEN', 'Creditor Remarks': 'TRANSFERRED' } }), 'Transferred');
 assert.equal(classify('Original Bank', {
-    EX: { 'Account Status': 'OPEN' },
-    EQU: { 'Account Type': 'Collection', 'Account Status': 'CLOSED' }
+    exp: { 'Account Status': 'OPEN' },
+    equ: { 'Account Type': 'Collection', 'Account Status': 'CLOSED' }
 }, ['experian']), 'OPEN LP', 'Evidence from a non-negative bureau must not override the negative bureau');
 assert.equal(classify('Original Bank', {
-    EX: { 'Account Status': 'OPEN' },
-    TU: { 'Account Status': 'CLOSED' }
+    exp: { 'Account Status': 'OPEN' },
+    tu: { 'Account Status': 'CLOSED' }
 }, ['experian', 'transunion']), 'OPEN LP (EX) / CLOSED LP (TU)',
     'Conflicting bureau statuses must remain separately visible');
-console.log('PASS: requested status, charge-off, collection, bankruptcy, repossession, transfer, agency, and bureau-isolation cases');
+assert(!script.includes('TUBOL_HISTORY_DB') && !script.includes('tubolOpenHistoryDashboard') && !script.includes('tubol-choose-history-folder'), 'CRC client report-history feature must be removed');
+console.log('PASS: production bureau mapping, Original Creditor rules, charge-off, bankruptcy, repossession, transfer, agency, bureau isolation, and history removal');
