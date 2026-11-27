@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CRC NEGATIVE SCANNER
 // @namespace    http://tampermonkey.net/
-// @version      5.20
+// @version      5.21
 // @description  Extract negative accounts, open accounts, inquiries, and previous addresses from CRC
 // @match        https://app.creditrepaircloud.com/app/clients/*
 // @grant        none
@@ -14,7 +14,7 @@
     if (window.__crcScriptInstalled) return;
     window.__crcScriptInstalled = true;
 
-    const TUBOL_CATCHER_VERSION = '5.20';
+    const TUBOL_CATCHER_VERSION = '5.21';
     // Expose the version that actually initialized (not the loader version).
     window.__tubolCatcherVersion = TUBOL_CATCHER_VERSION;
 
@@ -365,15 +365,6 @@ const CSS_STYLES = `
     height: 16px;
     margin: 1px 0 0;
     accent-color: #2374e1;
-}
-
-#crc-settings-menu .crc-history-settings-button {
-    display:block; width:100%; margin:5px 0 12px; padding:10px 12px;
-    border:1px solid #55585b; border-radius:8px; background:#303236;
-    color:#f2f3f5; font:inherit; font-weight:650; text-align:left; cursor:pointer;
-}
-#crc-settings-menu .crc-history-settings-button:hover {
-    background:#3a3d42; border-color:#777d85;
 }
 
 #crc-alias-search, #crc-alias-target, #crc-alias-new-name { width: 100%; box-sizing: border-box; background: #18191a; color: #e4e6eb; padding: 9px; border: 1px solid #55585b; border-radius: 8px; margin: 8px 0; }
@@ -2013,11 +2004,6 @@ body { margin:0; background:#14171b; color:#e4e6eb; }
                     <span>Show and copy creditor names only</span>
                 </label>
                 <div class="crc-settings-note">Preferences are saved on this device. Open Accounts still includes every extracted account.</div>
-                <div class="crc-settings-section-title">Report history</div>
-                <div class="crc-settings-note">See what changed between this client's saved reports.</div>
-                <button type="button" id="tubol-open-history-settings" class="crc-history-settings-button">View report history</button>
-                <button type="button" id="tubol-choose-history-folder" class="crc-history-settings-button">Choose local history folder</button>
-                <div class="crc-settings-note">Scans are mirrored to a JSON file on your computer. If browser data is cleared, choose the same folder again to restore the file.</div>
                 </div>
                 <div id="crc-settings-aliases" role="tabpanel" hidden>
                     <div class="crc-settings-note">Search and expand creditors. Right-click a name variation to remove it. Right-click an inquiry or open account to assign its name. Add a new creditor when none match.</div>
@@ -2753,49 +2739,43 @@ body { margin:0; background:#14171b; color:#e4e6eb; }
         const negatives = new Set((negativeBureaus || []).map(name => String(name).toLowerCase()));
         const activeBureaus = CRC_BUREAUS.filter(bureau => negatives.has(bureau.field));
         const fieldsFor = activeBureaus.map(bureau => ({
-            code: bureau.field === 'experian' ? 'EX' : bureau.field === 'equifax' ? 'EQU' : 'TU',
+            // collectNegativeBureauFields stores fields as exp/equ/tu.
+            // Reading EX/EQU/TU here previously made the classifier miss them.
+            code: bureau.code.toUpperCase(),
             fields: bureauFields?.[bureau.code] || {}
         }));
+        const normalizeLabel = label => String(label || '').replace(/:\s*$/, '').replace(/\s+/g, ' ').trim().toLowerCase();
         const evidenceLabels = new Set([
             'account type', 'type', 'account status', 'status', 'payment status',
-            'creditor remarks', 'remarks', 'remark', 'comments', 'comment',
-            'account description', 'account condition', 'credit status'
+            'account rating', 'creditor remarks', 'remarks', 'remark', 'comments',
+            'comment', 'account description', 'account condition', 'credit status'
         ]);
-        const supportingValues = fieldsFor.flatMap(entry => Object.entries(entry.fields)
-            .filter(([label]) => evidenceLabels.has(label.replace(/:\s*$/, '').trim().toLowerCase()))
-            .map(([, value]) => String(value || '').replace(/\s+/g, ' ').trim())
-            .filter(Boolean));
+        const entries = fieldsFor.flatMap(entry => Object.entries(entry.fields).map(([label, value]) => ({
+            label: normalizeLabel(label), value: String(value || '').replace(/\s+/g, ' ').trim()
+        })));
+        const supportingValues = entries.filter(entry => evidenceLabels.has(entry.label)).map(entry => entry.value).filter(Boolean);
         const hasEvidence = pattern => supportingValues.some(value => pattern.test(value));
-        const hasOriginalCreditor = fieldsFor.some(entry => Object.entries(entry.fields).some(([label, value]) =>
-            label.replace(/:\s*$/, '').trim().toLowerCase() === 'original creditor' &&
-            String(value || '').trim() && !['-', '--'].includes(String(value).trim())));
+        // The row label itself is meaningful, even if CRC's value cell is blank.
+        const hasOriginalCreditor = entries.some(entry =>
+            /\boriginal\s+creditor\b/i.test(entry.label) || /\boriginal\s+creditor\b/i.test(entry.value));
 
-        if (hasEvidence(/\b(?:bankrupt(?:cy)?|chapter\s+(?:7|11|12|13)|included\s+in\s+bankruptcy|discharged\s+through\s+bankruptcy)\b/i)) {
-            return 'INCLUDED IN BANKRUPTCY';
-        }
+        if (hasEvidence(/\b(?:bankrupt(?:cy)?|chapter\s+(?:7|11|12|13)|included\s+in\s+bankruptcy|discharged\s+through\s+bankruptcy)\b/i)) return 'INCLUDED IN BANKRUPTCY';
         if (isKnownCollectionAgency(creditorName)) return 'COLLECTION';
+        // An Original Creditor row is the strongest collection indicator.
+        if (hasOriginalCreditor) return 'COLLECTION';
         if (hasEvidence(/\b(?:repossess(?:ed|ion)?|involuntary\s+repossession)\b/i)) return 'Repossessed';
         if (hasEvidence(/\btransferred\b/i)) return 'Transferred';
-        if (hasEvidence(/\b(?:charge(?:d)?[ -]?offs?|charged\s+off|profit\s+and\s+loss|write[ -]?offs?|loss\s+by\s+credit\s+grantor)\b/i)) {
-            return 'CHARGE OFF';
-        }
-        if (hasEvidence(/\b(?:other\s+collection\s+agencies|placed\s+for\s+collection)\b/i)) {
-            return 'COLLECTION';
-        }
-        if (hasEvidence(/\bcollections?\b/i)) {
-            return hasOriginalCreditor ? 'COLLECTION' : 'CHARGE OFF';
-        }
+        if (hasEvidence(/\b(?:charge(?:d)?[ -]?offs?|charged\s+off|profit\s+and\s+loss|write[ -]?offs?|loss\s+by\s+credit\s+grantor)\b/i)) return 'CHARGE OFF';
+        // Generic collection wording on a non-agency creditor is CHARGE OFF
+        // unless the table contains Original Creditor evidence.
+        if (hasEvidence(/\bcollections?\b/i)) return 'CHARGE OFF';
 
         const statusByBureau = fieldsFor.map(entry => {
-            const statusEntry = Object.entries(entry.fields).find(([label]) =>
-                label.replace(/:\s*$/, '').trim().toLowerCase() === 'account status') ||
-                Object.entries(entry.fields).find(([label]) =>
-                    label.replace(/:\s*$/, '').trim().toLowerCase() === 'status');
+            const statusEntry = Object.entries(entry.fields).find(([label]) => normalizeLabel(label) === 'account status') ||
+                Object.entries(entry.fields).find(([label]) => normalizeLabel(label) === 'status');
             const value = String(statusEntry?.[1] || '').replace(/\s+/g, ' ').trim();
-            const kind = /^open\b/i.test(value) ? 'OPEN'
-                : /^closed\b/i.test(value) ? 'CLOSED'
-                : /^paid\b/i.test(value) ? 'PAID'
-                : /^transferred\b/i.test(value) ? 'TRANSFERRED' : '';
+            const kind = /^open\b/i.test(value) ? 'OPEN' : /^closed\b/i.test(value) ? 'CLOSED' :
+                /^paid\b/i.test(value) ? 'PAID' : /^transferred\b/i.test(value) ? 'TRANSFERRED' : '';
             return { code: entry.code, kind };
         });
         const grouped = new Map();
@@ -2804,17 +2784,14 @@ body { margin:0; background:#14171b; color:#e4e6eb; }
             if (!grouped.has(entry.kind)) grouped.set(entry.kind, []);
             grouped.get(entry.kind).push(entry.code);
         });
-        if (grouped.size > 1) {
-            return [...grouped.entries()].map(([kind, codes]) =>
-                kind + (kind === 'TRANSFERRED' ? '' : ' LP') + ' (' + codes.join('-') + ')').join(' / ');
-        }
+        if (grouped.size > 1) return [...grouped.entries()].map(([kind, codes]) =>
+            kind + (kind === 'TRANSFERRED' ? '' : ' LP') + ' (' + codes.join('-') + ')').join(' / ');
         if (grouped.has('TRANSFERRED')) return 'Transferred';
         if (grouped.has('OPEN')) return 'OPEN LP';
         if (grouped.has('CLOSED')) return 'CLOSED LP';
         if (grouped.has('PAID')) return 'PAID LP';
         return '';
     }
-
     function getCollectionVerificationWarning(creditorName, accountType) {
         // A registry-recognized agency needs no red "verify" notice.
         // Only an otherwise-unverified COLLECTION label can show it.
@@ -2828,15 +2805,16 @@ body { margin:0; background:#14171b; color:#e4e6eb; }
     function collectNegativeBureauFields(rows, reportingBureaus) {
         const result = {};
         CRC_BUREAUS.forEach(bureau => {
-            // Include every bureau cell from the account's table, including
-            // bureaus that do not have a Negative toggle on this record.
             const fields = {};
             Object.values(rows).forEach(row => {
-                const labelCell = row.querySelector('[data-field="label"]');
-                const label = String(labelCell?.textContent || '').replace(/:\s*$/, '').trim();
-                const valueCell = row.querySelector('[data-field="' + bureau.field + '"]');
-                const value = readCrcCellValue(valueCell);
-                if (!label || !value || value === '-' || value === '--') return;
+                const label = String(row.querySelector('[data-field="label"]')?.textContent || '').replace(/:\s*$/, '').trim();
+                if (!label) return;
+                const value = readCrcCellValue(row.querySelector('[data-field="' + bureau.field + '"]'));
+                // Preserve Original Creditor labels even if CRC gives no value.
+                if (!value || value === '-' || value === '--') {
+                    if (!Object.prototype.hasOwnProperty.call(fields, label)) fields[label] = '';
+                    return;
+                }
                 const prior = fields[label];
                 fields[label] = prior && prior !== value ? prior + ' | ' + value : value;
             });
@@ -4832,407 +4810,6 @@ function extractInquiries() {
     }
 
 
-    // TUBOL HISTORY DATABASE — isolated local-only reporting module.
-    const TUBOL_HISTORY_DB = 'tubol-catcher-history';
-    const TUBOL_HISTORY_STORE = 'snapshots';
-    const TUBOL_HISTORY_SETTINGS_STORE = 'settings';
-    const TUBOL_HISTORY_DIRECTORY_KEY = 'history-directory';
-    let tubolHistoryDirectoryHandle = null;
-
-    function openTubolHistoryDb() {
-        return new Promise((resolve, reject) => {
-            if (!window.indexedDB) return reject(new Error('IndexedDB is unavailable.'));
-            const request = indexedDB.open(TUBOL_HISTORY_DB, 2);
-            request.onupgradeneeded = () => {
-                const db = request.result;
-                if (!db.objectStoreNames.contains(TUBOL_HISTORY_STORE)) {
-                    const store = db.createObjectStore(TUBOL_HISTORY_STORE, { keyPath: 'id', autoIncrement: true });
-                    store.createIndex('clientKey', 'clientKey', { unique: false });
-                }
-                if (!db.objectStoreNames.contains(TUBOL_HISTORY_SETTINGS_STORE))
-                    db.createObjectStore(TUBOL_HISTORY_SETTINGS_STORE);
-            };
-            request.onsuccess = () => resolve(request.result);
-            request.onerror = () => reject(request.error || new Error('Could not open local history.'));
-        });
-    }
-
-    async function tubolGetHistoryDirectoryHandle() {
-        if (tubolHistoryDirectoryHandle) return tubolHistoryDirectoryHandle;
-        const db = await openTubolHistoryDb();
-        try {
-            tubolHistoryDirectoryHandle = await new Promise((resolve,reject) => {
-                const req = db.transaction(TUBOL_HISTORY_SETTINGS_STORE,'readonly')
-                    .objectStore(TUBOL_HISTORY_SETTINGS_STORE).get(TUBOL_HISTORY_DIRECTORY_KEY);
-                req.onsuccess = () => resolve(req.result || null);
-                req.onerror = () => reject(req.error);
-            });
-            return tubolHistoryDirectoryHandle;
-        } finally { db.close(); }
-    }
-
-    async function tubolStoreHistoryDirectoryHandle(handle) {
-        const db = await openTubolHistoryDb();
-        try {
-            await new Promise((resolve,reject) => {
-                const tx = db.transaction(TUBOL_HISTORY_SETTINGS_STORE,'readwrite');
-                tx.objectStore(TUBOL_HISTORY_SETTINGS_STORE).put(handle,TUBOL_HISTORY_DIRECTORY_KEY);
-                tx.oncomplete = resolve; tx.onerror = () => reject(tx.error);
-            });
-            tubolHistoryDirectoryHandle = handle;
-        } finally { db.close(); }
-    }
-
-    async function tubolReadHistoryFile(handle) {
-        const fileHandle = await handle.getFileHandle('tubol-catcher-report-history.json',{create:true});
-        const file = await fileHandle.getFile();
-        if (!file.size) return [];
-        const parsed = JSON.parse(await file.text());
-        if (Array.isArray(parsed)) return parsed;
-        return Array.isArray(parsed.snapshots) ? parsed.snapshots : [];
-    }
-
-    async function tubolWriteHistoryFile(rows, handle) {
-        const permission = await handle.queryPermission({mode:'readwrite'});
-        if (permission !== 'granted')
-            throw new Error('Local folder permission is not active. Re-select the history folder in Settings to resume file saving.');
-        const fileHandle = await handle.getFileHandle('tubol-catcher-report-history.json',{create:true});
-        const writable = await fileHandle.createWritable();
-        try {
-            await writable.write(JSON.stringify({format:'TUBOL-CATCHER-HISTORY',version:1,updatedAt:new Date().toISOString(),snapshots:rows},null,2));
-            await writable.close();
-        } catch (error) {
-            try { await writable.abort(); } catch (_) {}
-            throw error;
-        }
-    }
-
-    async function tubolGetAllHistoryRows() {
-        const db = await openTubolHistoryDb();
-        try {
-            return await new Promise((resolve,reject) => {
-                const req = db.transaction(TUBOL_HISTORY_STORE,'readonly').objectStore(TUBOL_HISTORY_STORE).getAll();
-                req.onsuccess = () => resolve(req.result || []);
-                req.onerror = () => reject(req.error);
-            });
-        } finally { db.close(); }
-    }
-
-    async function tubolReplaceHistoryRows(rows) {
-        const db = await openTubolHistoryDb();
-        try {
-            await new Promise((resolve,reject) => {
-                const tx = db.transaction(TUBOL_HISTORY_STORE,'readwrite');
-                const store = tx.objectStore(TUBOL_HISTORY_STORE);
-                store.clear();
-                (rows || []).forEach(row => {
-                    const copy = {...row};
-                    delete copy.id;
-                    store.add(copy);
-                });
-                tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error || new Error('History restore failed.'));
-            });
-        } finally { db.close(); }
-    }
-
-    async function tubolChooseHistoryFolder() {
-        if (typeof window.showDirectoryPicker !== 'function') {
-            window.alert('This browser does not support direct local-folder saving. Use a current version of Microsoft Edge or Chrome.');
-            return;
-        }
-        try {
-            // The picker is invoked directly from the Settings button click.
-            const handle = await window.showDirectoryPicker({mode:'readwrite'});
-            const permission = await handle.requestPermission({mode:'readwrite'});
-            if (permission !== 'granted') throw new Error('Write permission was not granted.');
-            const savedRows = await tubolReadHistoryFile(handle);
-            if (savedRows.length) {
-                const useFile = window.confirm('A history file already exists in this folder. Load it into TUBOL-CATCHER and use it as the saved history? Choose Cancel to keep the browser history and replace the file with that history.');
-                if (useFile) await tubolReplaceHistoryRows(savedRows);
-            }
-            await tubolStoreHistoryDirectoryHandle(handle);
-            const rows = await tubolGetAllHistoryRows();
-            await tubolWriteHistoryFile(rows,handle);
-            window.alert('Local history file connected. New scans will be saved to tubol-catcher-report-history.json in the selected folder.');
-        } catch (error) {
-            if (error && error.name === 'AbortError') return;
-            console.error('TUBOL-CATCHER could not connect the local history folder:',error);
-            window.alert('Could not connect the local history folder: ' + error.message);
-        }
-    }
-
-    function tubolHistoryIdentity(name) {
-        const clean = String(name || '').replace(/\s+/g, ' ').trim();
-        const id = (String(location.pathname).match(/\/clients\/([^/?#]+)/i) || [])[1] || '';
-        return { clientName: clean, clientKey: (id ? id + '|' : '') + clean.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() };
-    }
-
-    function tubolHistoryField(item, code, labels) {
-        const fields = item && item.bureau_fields && item.bureau_fields[code];
-        if (!fields) return '';
-        for (const [label, value] of Object.entries(fields)) {
-            if (labels.some(x => x.toLowerCase() === String(label).toLowerCase()) && String(value || '').trim()) return String(value).trim();
-        }
-        return '';
-    }
-
-    function tubolBuildHistorySnapshot(name, negativeData, bankruptcyTables, inquiries) {
-        const identity = tubolHistoryIdentity(name);
-        const bureaus = [{code:'EX',field:'experian',name:'Experian'},{code:'EQU',field:'equifax',name:'Equifax'},{code:'TU',field:'transunion',name:'TransUnion'}];
-        const negativeRecords = [];
-        (negativeData || []).forEach(item => {
-            const shown = String(item.bureau_display || '').toUpperCase();
-            const allBureauAccountNumbers = bureaus.map(b => {
-                const value = tubolHistoryField(item,b.code,['Account #','Account Number','Account No']);
-                return value ? b.code + ': ' + value : '';
-            }).filter(Boolean).join(' · ');
-            bureaus.forEach(b => {
-                // Only compare a bureau where CRC marked this account NEGATIVE.
-                // Still retain account numbers from every bureau on each record.
-                const isNegativeHere = shown.includes('3BR-') ||
-                    (b.code === 'EX' && /EX\s*-/.test(shown)) ||
-                    (b.code === 'EQU' && /EQU\s*-/.test(shown)) ||
-                    (b.code === 'TU' && /TU\s*-/.test(shown));
-                if (!isNegativeHere) return;
-                const creditor = String(item.account || '(No creditor)').trim();
-                const accountNumber = tubolHistoryField(item,b.code,['Account #','Account Number','Account No']);
-                const type = String(item.account_type || 'Unclassified');
-                const identityPart = accountNumber ? 'acct:' + accountNumber.toUpperCase().replace(/[^A-Z0-9]/g,'') : 'name:' + creditor.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim() + ':' + type.toLowerCase();
-                negativeRecords.push({key:b.code+'|'+identityPart+'|'+creditor.toLowerCase(),kind:'Negative account',bureau:b.name,creditor,accountNumber,allBureauAccountNumbers,accountType:type,balance:tubolHistoryField(item,b.code,['Balance','Balance Owed']) || item.balance || ''});
-            });
-        });
-        (bankruptcyTables || []).forEach(item => bureaus.forEach(b => {
-            const fields = item.bureau_fields && item.bureau_fields[b.code];
-            if (!fields || !Object.keys(fields).length) return;
-            const ref = tubolHistoryField(item,b.code,['Reference','Reference #']);
-            negativeRecords.push({key:b.code+'|bankruptcy|'+(ref || 'public-record'),kind:'Bankruptcy',bureau:b.name,creditor:'Bankruptcy',accountNumber:ref,accountType:'Bankruptcy'});
-        }));
-        const inquiryRecords = (inquiries || []).map(item => {
-            const code = item.bureauKey === 'experian' ? 'EX' : item.bureauKey === 'equifax' ? 'EQU' : 'TU';
-            const creditor = String(item.creditor || '(No creditor)').trim(), date = String(item.date || '').trim();
-            return {key:code+'|inquiry|'+creditor.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()+'|'+date,bureau:code === 'EX' ? 'Experian' : code === 'EQU' ? 'Equifax' : 'TransUnion',creditor,date};
-        });
-        return {...identity,reportDate:getClientReportDate(),scannedAt:new Date().toISOString(),negativeRecords,inquiryRecords};
-    }
-
-    function tubolCompareHistory(previous, current) {
-        const compare = (oldItems,newItems) => {
-            const oldMap = new Map((oldItems || []).map(x => [x.key,x]));
-            const newMap = new Map((newItems || []).map(x => [x.key,x]));
-            return {disappeared:[...oldMap].filter(([k])=>!newMap.has(k)).map(([,v])=>v),added:[...newMap].filter(([k])=>!oldMap.has(k)).map(([,v])=>v)};
-        };
-        return {firstScan:!previous,previousScanAt:previous ? previous.scannedAt : '',negative:compare(previous && previous.negativeRecords,current.negativeRecords),inquiries:compare(previous && previous.inquiryRecords,current.inquiryRecords)};
-    }
-
-    function tubolHistoryLocalDate(value) {
-        const date = new Date(value);
-        if (Number.isNaN(date.getTime())) return '';
-        return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
-    }
-
-    async function tubolSaveHistorySnapshot(snapshot) {
-        if (!snapshot.clientName) return {skipped:true,reason:'Client name could not be identified; report was not saved.'};
-        const db = await openTubolHistoryDb();
-        try {
-            const rows = await new Promise((resolve,reject) => {
-                const tx = db.transaction(TUBOL_HISTORY_STORE,'readonly');
-                const req = tx.objectStore(TUBOL_HISTORY_STORE).getAll();
-                req.onsuccess = () => resolve((req.result||[]).sort((a,b)=>String(b.scannedAt).localeCompare(String(a.scannedAt))));
-                req.onerror = () => reject(req.error);
-            });
-            const nameKey = tubolHistoryNameKey(snapshot.clientName);
-            const matchingReport = snapshot.reportDate
-                ? rows.find(row => tubolHistoryNameKey(row.clientName) === nameKey &&
-                    String(row.reportDate || '').trim() === String(snapshot.reportDate).trim()) || null
-                : null;
-            const sameDay = rows.filter(row => row.clientKey === snapshot.clientKey &&
-                tubolHistoryLocalDate(row.scannedAt) === tubolHistoryLocalDate(snapshot.scannedAt));
-            const existing = matchingReport || sameDay[0] || null;
-            const previous = rows.find(row => row.id !== (existing && existing.id) &&
-                (row.clientKey === snapshot.clientKey ||
-                 tubolHistoryNameKey(row.clientName) === nameKey)) || null;
-            const diff = tubolCompareHistory(previous,snapshot);
-            await new Promise((resolve,reject) => {
-                const tx=db.transaction(TUBOL_HISTORY_STORE,'readwrite');
-                const store=tx.objectStore(TUBOL_HISTORY_STORE);
-                if (existing) store.put({...snapshot,id:existing.id,clientKey:existing.clientKey || snapshot.clientKey});
-                else store.add(snapshot);
-                sameDay.filter(row => !existing || row.id !== existing.id).forEach(row => store.delete(row.id));
-                tx.oncomplete=resolve; tx.onerror=()=>reject(tx.error); tx.onabort=()=>reject(tx.error||new Error('Save aborted.'));
-            });
-            const updatedRows = await tubolGetAllHistoryRows();
-            const directoryHandle = await tubolGetHistoryDirectoryHandle();
-            let fileSaved = false, fileError = '';
-            if (directoryHandle) {
-                try { await tubolWriteHistoryFile(updatedRows,directoryHandle); fileSaved = true; }
-                catch (error) { fileError = error.message || String(error); }
-            }
-            return {...diff,saved:true,overwritten:!!existing,fileSaved,fileError};
-        } finally { db.close(); }
-    }
-
-    function tubolOpenHistoryDashboard(clientName) {
-        const win = window.open('about:blank','_blank');
-        if (!win) { window.alert('Please allow pop-ups for Credit Repair Cloud to view report history.'); return; }
-        const d = win.document;
-        d.open();
-        d.write('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Report history</title></head><body></body></html>');
-        d.close();
-
-        const css = d.createElement('style');
-        css.textContent = `
-*{box-sizing:border-box}
-:root{color-scheme:light;--ink:#202722;--muted:#68716a;--line:#e2e5df;--paper:#fff;--ground:#f2f3ef;--green:#315b48;--green-dark:#244635;--green-pale:#edf3ee;--red:#8a5147;--red-pale:#f5eeeb}
-body{margin:0;background:var(--ground);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
-button,select{font:inherit}
-.page{max-width:1240px;margin:0 auto;padding:34px 34px 52px}
-.top{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;padding:0 0 22px;border-bottom:1px solid #d9ded6;margin-bottom:20px}
-.eyebrow{margin:0 0 5px;color:var(--green);font-size:10px;font-weight:750;letter-spacing:1.25px;text-transform:uppercase}
-h1{margin:0;font-size:27px;line-height:1.15;font-weight:650;letter-spacing:-.7px}
-.subtitle{margin:7px 0 0;color:var(--muted);font-size:13px}
-.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 19px}
-select,.btn{height:38px;padding:0 12px;border:1px solid #d4d9d1;border-radius:4px;background:#fff;color:#28312b}
-select{min-width:250px;max-width:100%}
-.btn{cursor:pointer;font-weight:600}
-.btn:hover{border-color:#9aa89c;background:#f8faf7}
-.btn-primary{background:var(--green);border-color:var(--green);color:#fff}
-.btn-primary:hover{background:var(--green-dark);border-color:var(--green-dark)}
-.btn:disabled{opacity:.45;cursor:not-allowed}
-.updated{margin-left:auto;color:var(--muted);font-size:12px}
-.summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;background:var(--paper);border:1px solid var(--line);margin-bottom:19px}
-.metric{padding:15px 18px 14px;min-height:86px;border-right:1px solid var(--line)}
-.metric:last-child{border-right:0}
-.metric-label{display:block;color:var(--muted);font-size:11px;font-weight:600}
-.metric-value{display:block;margin-top:5px;font-size:27px;line-height:1.15;font-weight:650;letter-spacing:-.6px;color:var(--ink);font-variant-numeric:tabular-nums}
-.metric-value.neutral{color:#a0a69f}
-.section-grid{display:grid;grid-template-columns:1fr 1fr;gap:13px}
-.card{background:var(--paper);border:1px solid var(--line);padding:17px 19px;min-width:0}
-.card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:2px}
-h2{margin:0;font-size:14px;font-weight:700;letter-spacing:-.1px}
-.card-help{margin:4px 0 12px;color:var(--muted);font-size:12px}
-.entry{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:10px 0;border-top:1px solid #eceee9}
-.entry-main{min-width:0}
-.entry-name{display:block;color:#252d27;font-weight:650;overflow-wrap:anywhere}
-.entry-meta{margin-top:3px;color:#737b74;font-size:11px;line-height:1.5;overflow-wrap:anywhere}
-.pill{flex:0 0 auto;border-radius:3px;padding:2px 7px;background:var(--green-pale);color:var(--green);font-size:9px;letter-spacing:.45px;font-weight:750}
-.pill.removed{background:var(--red-pale);color:var(--red)}
-.empty{padding:13px 0 4px;color:#7b837c;font-size:12px}
-.timeline{margin-top:13px;padding-bottom:8px}
-.timeline-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
-.scan-row{display:grid;grid-template-columns:minmax(170px,1fr) minmax(0,2fr) auto;align-items:center;gap:18px;padding:11px 0;border-top:1px solid #eceee9}
-.scan-date{font-weight:650;color:#303a32;font-size:12px}
-.scan-count{color:#727b73;font-size:11px}
-.scan-latest{color:var(--green);font-size:10px;font-weight:750;letter-spacing:.5px;text-transform:uppercase}
-.footnote{margin:13px 1px 0;color:#7c847d;font-size:10px;line-height:1.55}
-.error{color:#9a3434}
-@media(max-width:760px){.page{padding:23px 16px 36px}.summary{grid-template-columns:repeat(2,minmax(0,1fr))}.metric:nth-child(2){border-right:0}.metric:nth-child(-n+2){border-bottom:1px solid var(--line)}.section-grid{grid-template-columns:1fr}.top{display:block}.updated{width:100%;margin:4px 0 0}.scan-row{grid-template-columns:1fr auto;gap:3px 12px}.scan-count{grid-column:1/-1;grid-row:2}.scan-latest{grid-column:2;grid-row:1}}
-@media(max-width:420px){.metric{padding:12px}.metric-value{font-size:23px}select{min-width:0;flex:1}.toolbar .btn{flex:1}}
-        `;
-        d.head.appendChild(css);
-
-        const root = d.createElement('main');
-        root.className = 'page';
-        root.innerHTML = `<header class="top"><div><p class="eyebrow">TUBOL-CATCHER / CLIENT RECORDS</p><h1>Report history</h1><p class="subtitle">A local record of what each scan found.</p></div></header><div class="toolbar"><select id="client" aria-label="Choose client"></select><button class="btn" id="refresh" type="button">Refresh</button><button class="btn btn-primary" id="export" type="button">Export data</button><span class="updated" id="updated"></span></div><section class="summary" aria-label="Report summary"><div class="metric"><span class="metric-label">Saved scans</span><strong class="metric-value" id="scans">0</strong></div><div class="metric"><span class="metric-label">Accounts no longer found</span><strong class="metric-value neutral" id="neg">—</strong></div><div class="metric"><span class="metric-label">Inquiries no longer found</span><strong class="metric-value neutral" id="inq">—</strong></div><div class="metric"><span class="metric-label">New entries</span><strong class="metric-value neutral" id="added">—</strong></div></section><section class="section-grid"><article class="card"><div class="card-head"><h2>Accounts missing from latest scan</h2></div><p class="card-help">Previously recorded accounts not found in the most recent scan.</p><div id="goneNeg" class="empty">Loading reports…</div></article><article class="card"><div class="card-head"><h2>Inquiries missing from latest scan</h2></div><p class="card-help">Previously recorded inquiries not found in the most recent scan.</p><div id="goneInq" class="empty">Loading reports…</div></article><article class="card"><div class="card-head"><h2>New since previous scan</h2></div><p class="card-help">Entries present in the latest scan but absent from the one before it.</p><div id="addedItems" class="empty">Loading reports…</div></article><article class="card"><div class="card-head"><h2>Latest scan · account list</h2></div><p class="card-help">Negative accounts recorded in the most recent scan.</p><div id="inventory" class="empty">Loading reports…</div></article><article class="card"><div class="card-head"><h2>Latest scan · inquiry list</h2></div><p class="card-help">All inquiries recorded in the most recent scan, grouped by bureau.</p><div id="inquiryInventory" class="empty">Loading reports…</div></article></section><section class="card timeline"><div class="timeline-head"><h2>Scan log</h2></div><p class="card-help">Saved locally on this device, newest first.</p><div id="timeline" class="empty">Loading reports…</div></section><p class="footnote">Items missing from a scan are not proof that a bureau or creditor deleted them. When a local folder is connected, the history is also saved in tubol-catcher-report-history.json on your computer. The browser copy is only a working copy; keep the JSON file to protect your history from browser-data cleanup. This is separate from Credit Repair Cloud.</p>`;
-        d.body.appendChild(root);
-
-        const el = id => d.getElementById(id);
-        let rows = [], selected = '';
-        const list = async () => {
-            const db = await openTubolHistoryDb();
-            try {
-                return await new Promise((resolve,reject) => {
-                    const req = db.transaction(TUBOL_HISTORY_STORE,'readonly').objectStore(TUBOL_HISTORY_STORE).getAll();
-                    req.onsuccess = () => resolve(req.result || []);
-                    req.onerror = () => reject(req.error);
-                });
-            } finally { db.close(); }
-        };
-        const showItems = (id,items,type) => {
-            const box = el(id);
-            box.replaceChildren();
-            if (!items.length) {
-                box.className = 'empty';
-                box.textContent = type === 'removed' ? 'No items missing from the latest report.' :
-                    type === 'new' ? 'No new items since the previous report.' : (id === 'inquiryInventory' ? 'No inquiries were saved in this scan.' : 'No negative accounts were saved in this scan.');
-                return;
-            }
-            box.className = '';
-            items.forEach(item => {
-                const row = d.createElement('div'); row.className = 'entry';
-                const main = d.createElement('div'); main.className = 'entry-main';
-                const name = d.createElement('span'); name.className = 'entry-name'; name.textContent = item.creditor || '(Creditor not listed)';
-                const meta = d.createElement('div'); meta.className = 'entry-meta';
-                meta.textContent = [item.bureau,item.allBureauAccountNumbers ? 'Account numbers: ' + item.allBureauAccountNumbers : (item.accountNumber ? 'Account: ' + item.accountNumber : ''),item.accountType || '',item.balance ? 'Balance: ' + item.balance : '',item.date ? 'Date: ' + item.date : ''].filter(Boolean).join(' · ');
-                main.append(name,meta);
-                const tag = d.createElement('span'); tag.className = 'pill' + (type === 'removed' ? ' removed' : '');
-                tag.textContent = type === 'new' ? 'NEW' : type === 'saved' ? 'SAVED' : 'NOT LISTED';
-                row.append(main,tag); box.appendChild(row);
-            });
-        };
-        const render = () => {
-            const clientRows = rows.filter(x => x.clientKey === selected).sort((a,b) => String(a.scannedAt).localeCompare(String(b.scannedAt)));
-            const latest = clientRows.at(-1), previous = clientRows.at(-2);
-            const diff = tubolCompareHistory(previous,latest || {negativeRecords:[],inquiryRecords:[]});
-            el('scans').textContent = clientRows.length;
-            el('neg').textContent = previous ? diff.negative.disappeared.length : '—';
-            el('inq').textContent = previous ? diff.inquiries.disappeared.length : '—';
-            el('added').textContent = previous ? diff.negative.added.length + diff.inquiries.added.length : '—';
-            ['neg','inq','added'].forEach(id => el(id).classList.toggle('neutral',!previous));
-            el('updated').textContent = latest ? 'Latest scan: ' + new Date(latest.scannedAt).toLocaleString() : '';
-            showItems('goneNeg',previous ? diff.negative.disappeared : [],'removed');
-            showItems('goneInq',previous ? diff.inquiries.disappeared : [],'removed');
-            showItems('addedItems',previous ? diff.negative.added.concat(diff.inquiries.added) : [],'new');
-            showItems('inventory',latest ? latest.negativeRecords : [],'saved');
-            showItems('inquiryInventory',latest ? latest.inquiryRecords : [],'saved');
-            const timeline = el('timeline'); timeline.replaceChildren();
-            if (!clientRows.length) {
-                timeline.className = 'empty';
-                timeline.textContent = 'No reports have been saved for this client yet. Run a scan to start tracking changes.';
-            } else {
-                timeline.className = '';
-                clientRows.slice().reverse().forEach((scan,index) => {
-                    const row = d.createElement('div'); row.className = 'scan-row';
-                    const date = d.createElement('span'); date.className = 'scan-date'; date.textContent = new Date(scan.scannedAt).toLocaleString();
-                    const count = d.createElement('span'); count.className = 'scan-count';
-                    count.textContent = scan.negativeRecords.length + ' negative account records · ' + scan.inquiryRecords.length + ' inquiries' + (index === 0 ? ' · Latest' : '');
-                    const latestTag = d.createElement('span'); latestTag.className = 'scan-latest'; latestTag.textContent = index === 0 ? 'Latest' : ''; row.append(date,count,latestTag); timeline.appendChild(row);
-                });
-            }
-        };
-        const refresh = async () => {
-            try {
-                rows = await list();
-                const clients = new Map(); rows.forEach(row => clients.set(row.clientKey,row.clientName));
-                const select = el('client'); select.replaceChildren();
-                [...clients].sort((a,b) => a[1].localeCompare(b[1])).forEach(([key,name]) => {
-                    const option = d.createElement('option'); option.value = key; option.textContent = name; select.appendChild(option);
-                });
-                const wanted = tubolHistoryIdentity(clientName).clientKey;
-                if (clients.has(wanted)) selected = wanted;
-                if (!selected || !clients.has(selected)) selected = select.options[0]?.value || '';
-                select.value = selected;
-                el('export').disabled = !selected;
-                render();
-            } catch (error) {
-                el('timeline').className = 'empty error';
-                el('timeline').textContent = 'Could not load report history: ' + error.message;
-            }
-        };
-        el('client').addEventListener('change',() => { selected = el('client').value; render(); });
-        el('refresh').addEventListener('click',refresh);
-        el('export').addEventListener('click',() => {
-            const data = rows.filter(row => row.clientKey === selected);
-            if (!data.length) return;
-            const url = URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
-            const link = d.createElement('a'); link.href = url; link.download = 'client-report-history.json'; link.click();
-            URL.revokeObjectURL(url);
-        });
-        refresh();
-    }
-
-    // History is accessed only from Settings; keep the main extractor panel clear.
-    function tubolInstallHistoryNotice() { return; }
-
     function showResults(negativeData) {
         let bankruptcies = extractBankruptcies();
 
@@ -5292,16 +4869,6 @@ h2{margin:0;font-size:14px;font-weight:700;letter-spacing:-.1px}
         try { localStorage.removeItem(CRC_PANEL_POSITION_KEY); }
         catch (_) { /* CSS upper-right placement still applies. */ }
         const dragControls = installExtractorDragging(panel);
-
-        // Save this scan only after its own panel exists, so its alert cannot land on another client's panel.
-        const historyClientName = getCurrentClientName();
-        const historySnapshot = tubolBuildHistorySnapshot(historyClientName, negativeData, bankruptcyTables, inquiries);
-        tubolSaveHistorySnapshot(historySnapshot).then(diff => {
-            if (panel.isConnected) tubolInstallHistoryNotice(panel, historyClientName || 'this client', diff);
-        }).catch(error => {
-            console.warn('TUBOL-CATCHER local history could not be saved:', error);
-            if (panel.isConnected) tubolInstallHistoryNotice(panel, historyClientName || 'this client', {saved:false,reason:error.message});
-        });
 
         // Update counters
         panel.querySelector('[data-negative-count]').textContent = negativeData.length;
@@ -6013,9 +5580,6 @@ h2{margin:0;font-size:14px;font-weight:700;letter-spacing:-.1px}
         // Gear menu: update both display and clipboard results without a rescan.
         const settingsButton = panel.querySelector('#crc-settings-btn');
         const settingsMenu = panel.querySelector('#crc-settings-menu');
-        const historySettingsButton = panel.querySelector('#tubol-open-history-settings');
-        historySettingsButton.addEventListener('click', () => tubolOpenHistoryDashboard(historyClientName || 'this client'));
-        panel.querySelector('#tubol-choose-history-folder').addEventListener('click', tubolChooseHistoryFolder);
         const inquiriesFormatSelect = panel.querySelector('#crc-inquiries-display-mode');
         const newFormatSelect = panel.querySelector('#crc-new-inquiries-display-mode');
         const personalFormatSelect = panel.querySelector('#crc-personal-display-mode');
