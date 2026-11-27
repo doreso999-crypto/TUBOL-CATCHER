@@ -2741,7 +2741,7 @@ body { margin:0; background:#14171b; color:#e4e6eb; }
         const fieldsFor = activeBureaus.map(bureau => ({
             // collectNegativeBureauFields stores fields as exp/equ/tu.
             // Reading EX/EQU/TU here previously made the classifier miss them.
-            code: bureau.code.toUpperCase(),
+            code: bureau.code === 'exp' ? 'EX' : bureau.code.toUpperCase(),
             fields: bureauFields?.[bureau.code] || {}
         }));
         const normalizeLabel = label => String(label || '').replace(/:\s*$/, '').replace(/\s+/g, ' ').trim().toLowerCase();
