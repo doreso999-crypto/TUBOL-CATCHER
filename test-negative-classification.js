@@ -72,5 +72,5 @@ assert.equal(classify('Original Bank', {
     tu: { 'Account Status': 'CLOSED' }
 }, ['experian', 'transunion']), 'OPEN LP (EX) / CLOSED LP (TU)',
     'Conflicting bureau statuses must remain separately visible');
-assert(!script.includes('TUBOL_HISTORY_DB') && !script.includes('tubolOpenHistoryDashboard') && !script.includes('tubol-choose-history-folder'), 'CRC client report-history feature must be removed');
+assert(!/tubolHistory|TUBOL_HISTORY|report.history|history.directory/i.test(script), 'All CRC client report-history code must be removed');
 console.log('PASS: production bureau mapping, Original Creditor rules, charge-off, bankruptcy, repossession, transfer, agency, bureau isolation, and history removal');
