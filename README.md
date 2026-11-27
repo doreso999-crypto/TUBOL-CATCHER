@@ -1,3 +1,21 @@
+## Negative classification correction and client-history removal (v5.21)
+
+- Removed the CRC client report-history feature, including its IndexedDB
+  snapshots, JSON-folder backup, dashboard, and Settings controls.
+- Fixed a bureau-key mismatch: extraction stores fields as `exp`, `equ`,
+  and `tu`; classification now reads those same keys. The previous classifier
+  looked for `EX`, `EQU`, and `TU`, so it could miss the extracted values.
+- A visible **Original Creditor** row is now treated as a collection indicator,
+  including labels such as **Original Creditor Name**. This check is scoped to
+  the bureau(s) marked Negative for that account.
+- Generic **COLLECTION** wording for a creditor that is not in the known
+  collection-agency registry is classified as **CHARGE OFF** unless the
+  account table contains **Original Creditor** evidence.
+- Unrecognized creditors classified as **COLLECTION** continue to display
+  **⚠ VERIFY COLLECTION ACCT** for review.
+
+Run `node test-negative-classification.js` to verify the rules.
+
 ## Adjustable NEW inquiry date range (v5.12)
 
 The NEW inquiries subtab keeps its default automatic **last 35 days** filter.
