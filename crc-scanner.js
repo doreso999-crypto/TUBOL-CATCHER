@@ -2768,7 +2768,7 @@ body { margin:0; background:#14171b; color:#e4e6eb; }
         if (hasEvidence(/\b(?:charge(?:d)?[ -]?offs?|charged\s+off|profit\s+and\s+loss|write[ -]?offs?|loss\s+by\s+credit\s+grantor)\b/i)) return 'CHARGE OFF';
         // Generic collection wording on a non-agency creditor is CHARGE OFF
         // unless the table contains Original Creditor evidence.
-        if (hasEvidence(/\bcollections?\b/i)) return 'CHARGE OFF';
+        if (entries.some(entry => /collection/i.test(entry.label) || /collection/i.test(entry.value))) return 'CHARGE OFF';
 
         const statusByBureau = fieldsFor.map(entry => {
             const statusEntry = Object.entries(entry.fields).find(([label]) => normalizeLabel(label) === 'account status') ||
