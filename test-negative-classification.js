@@ -18,8 +18,9 @@ const agencies = section('    const COLLECTION_AGENCIES = [', '    // ==========
 const agencyLogic = section('    function isKnownCollectionAgency(name) {', '    // ========================================\n    // NAME NORMALIZATION');
 const normalizer = section('    function normalizeAccountName(name) {', '    function namesMatch(a, b) {');
 const classifier = section('    function readCrcCellValue(cell) {', '    function getCollectionVerificationWarning');
-const api = new Function(bureauConfig + agencies + normalizer + agencyLogic + classifier +
-    '\nreturn { classifyNegativeAccountType };')();
+const warning = section('    function getCollectionVerificationWarning', '    // Capture all populated row values');
+const api = new Function(bureauConfig + agencies + normalizer + agencyLogic + classifier + warning +
+    '\nreturn { classifyNegativeAccountType, getCollectionVerificationWarning };')();
 
 function classify(creditor, fields, bureaus = ['experian']) {
     return api.classifyNegativeAccountType(creditor, fields, bureaus);
@@ -43,6 +44,9 @@ assert.equal(classify('Original Bank', {
 assert.equal(classify('Original Bank', { exp: { 'Account Rating': 'COLLECTION', 'Original Creditor Name': 'ORIGINAL BANK' } }), 'COLLECTION', 'Account Rating plus Original Creditor Name is COLLECTION');
 assert.equal(classify('Original Bank', { exp: { 'Account Type': 'Collection Account', 'Original Creditor': '' } }), 'COLLECTION', 'Original Creditor row label is enough even when CRC exposes no value');
 assert.equal(classify('Original Bank', { exp: { 'Account Rating': 'COLLECTION', 'Original Creditor': 'ORIGINAL BANK', 'Creditor Remarks': 'CHARGED OFF ACCOUNT' } }), 'COLLECTION', 'Original Creditor evidence takes priority over generic charge-off wording');
+assert.equal(classify('Original Bank', { exp: { 'Account TypeCollectionAccount StatusClosed': '' } }), 'CHARGE OFF', 'Glued table label collection evidence is detected');
+assert.equal(api.getCollectionVerificationWarning('Original Bank', 'COLLECTION'), '⚠ VERIFY COLLECTION ACCT', 'Unrecognized collection creditors receive a verification warning');
+assert.equal(api.getCollectionVerificationWarning('MIDLAND CREDIT', 'COLLECTION'), '', 'Known collection agencies do not receive a false warning');
 assert.equal(classify('MIDLAND CREDIT', {
     exp: { 'Account Status': 'OPEN', 'Payment Status': 'CURRENT' }
 }), 'COLLECTION', 'Known collection agencies remain COLLECTION');
