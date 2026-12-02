@@ -122,7 +122,13 @@
         "commonwealth financial", "ability recovery", "continental finance",
         "receivable solutions", "aldous", "jeffcaps", "jefferson capital systems", "portfolio","JEFFERSON CAPITAL SYST",
         "spring oaks capital", "spring oaks capital llc", "spring oaks capital spv", "spring oaks capital spv llc", "spring oaks", "spring oaks capital spv",
-        "MIDLANDCRE", "CONTRACT CALLERS INC", "CCI"
+        "MIDLANDCRE", "CONTRACT CALLERS INC", "CCI",
+        "fco", "fair collections & outsourcing", "fair collections and outsourcing",
+        "fair collections & outsourcing inc", "fair collections and outsourcing inc",
+        "fco inc", "fco holding", "fco holding inc",
+        "fair collections & outsourcing of new england",
+        "fair collections & outsourcing of new england inc", "fco ne",
+        "fco worldwide", "fco worldwide inc"
 
     ];
 
