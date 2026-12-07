@@ -41,9 +41,9 @@ assert.equal(classify('CAPITAL ONE', {
 assert.equal(classify('Original Bank', {
     exp: { 'Account Type': 'Collection Account', 'Account Status': 'CLOSED', 'Original Creditor': 'ORIGINAL BANK' }
 }), 'COLLECTION', 'Collection wording with Original Creditor details is COLLECTION');
-assert.equal(classify('Original Bank', { exp: { 'Account Rating': 'COLLECTION', 'Original Creditor Name': 'ORIGINAL BANK' } }), 'COLLECTION', 'Account Rating plus Original Creditor Name is COLLECTION');
-assert.equal(classify('Original Bank', { exp: { 'Account Type': 'Collection Account', 'Original Creditor': '' } }), 'COLLECTION', 'Original Creditor row label is enough even when CRC exposes no value');
-assert.equal(classify('Original Bank', { exp: { 'Account Rating': 'COLLECTION', 'Original Creditor': 'ORIGINAL BANK', 'Creditor Remarks': 'CHARGED OFF ACCOUNT' } }), 'COLLECTION', 'Original Creditor evidence takes priority over generic charge-off wording');
+assert.equal(classify('Original Bank', { exp: { 'Account Rating': 'COLLECTION', 'Original Creditor Name': 'ORIGINAL BANK' } }), 'CHARGE OFF', 'Original Creditor wording outside Comments/Remarks is not collection evidence');
+assert.equal(classify('Original Bank', { exp: { 'Account Type': 'Collection Account', 'Original Creditor': '' } }), 'CHARGE OFF', 'An Original Creditor row outside Comments/Remarks is not collection evidence');
+assert.equal(classify('Original Bank', { exp: { 'Account Rating': 'COLLECTION', 'Comments': 'Original Creditor: ORIGINAL BANK', 'Creditor Remarks': 'CHARGED OFF ACCOUNT' } }), 'COLLECTION', 'Original Creditor in Comments/Remarks is collection evidence');
 assert.equal(classify('Original Bank', { exp: { 'Account TypeCollectionAccount StatusClosed': '' } }), 'CHARGE OFF', 'Glued table label collection evidence is detected');
 assert.equal(api.getCollectionVerificationWarning('Original Bank', 'COLLECTION'), '⚠ VERIFY COLLECTION ACCT', 'Unrecognized collection creditors receive a verification warning');
 assert.equal(api.getCollectionVerificationWarning('MIDLAND CREDIT', 'COLLECTION'), '', 'Known collection agencies do not receive a false warning');
@@ -56,8 +56,12 @@ assert.equal(classify('Original Bank', {
 assert.equal(classify('Original Bank', {
     exp: { 'Account Type': 'Collection Account' }
 }), 'CHARGE OFF', 'Collection wording without Original Creditor details is CHARGE OFF');
-assert.equal(classify('Original Bank', { exp: { 'Creditor Remarks': 'PLACED FOR COLLECTION' } }), 'CHARGE OFF', 'Generic collection wording without Original Creditor evidence is CHARGE OFF');
-assert.equal(classify('Original Bank', { exp: { 'Creditor Remarks': 'OTHER COLLECTION AGENCIES' } }), 'CHARGE OFF', 'Other collection agency wording without Original Creditor evidence is CHARGE OFF');
+assert.equal(classify('Original Bank', { exp: { 'Creditor Remarks': 'PLACED FOR COLLECTION' } }), 'COLLECTION', 'Placed for collection in Creditor Remarks is COLLECTION');
+assert.equal(classify('Original Bank', { exp: { 'Comments': 'Collection account' } }), 'COLLECTION', 'Collection account in Comments is COLLECTION');
+assert.equal(classify('Original Bank', { exp: { 'Creditor Remarks': 'ACCOUNT REFERRED TO COLLECTIONS' } }), 'COLLECTION', 'Referral to collections in Creditor Remarks is COLLECTION');
+assert.equal(classify('Original Bank', { exp: { 'Creditor Remarks': 'CHARGED OFF ACCOUNT' } }), 'CHARGE OFF', 'Explicit charge-off in Creditor Remarks remains CHARGE OFF');
+assert.equal(classify('Original Bank', { exp: { 'Account Type': 'Collection Account', 'Account Status': 'COLLECTION' } }), 'CHARGE OFF', 'Account Type and Account Status alone do not establish COLLECTION');
+assert.equal(classify('Original Bank', { exp: { 'Creditor Remarks': 'OTHER COLLECTION AGENCIES' } }), 'CHARGE OFF', 'Incidental collection wording is not sufficient collection evidence');
 assert.equal(classify('Original Bank', { exp: { 'Account Status': 'OPEN' } }), 'OPEN LP');
 assert.equal(classify('Original Bank', { exp: { 'Account Status': 'CLOSED' } }), 'CLOSED LP');
 assert.equal(classify('Original Bank', { exp: { 'Account Status': 'OPEN', 'Creditor Remarks': 'CHAPTER 7 BANKRUPTCY' } }), 'INCLUDED IN BANKRUPTCY');
