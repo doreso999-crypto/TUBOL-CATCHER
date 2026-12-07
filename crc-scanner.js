@@ -2756,25 +2756,31 @@ body { margin:0; background:#14171b; color:#e4e6eb; }
             'account rating', 'creditor remarks', 'remarks', 'remark', 'comments',
             'comment', 'account description', 'account condition', 'credit status'
         ]);
+        const narrativeLabels = new Set(['comments', 'comment', 'creditor remarks', 'remarks', 'remark']);
         const entries = fieldsFor.flatMap(entry => Object.entries(entry.fields).map(([label, value]) => ({
             label: normalizeLabel(label), value: String(value || '').replace(/\s+/g, ' ').trim()
         })));
         const supportingValues = entries.filter(entry => evidenceLabels.has(entry.label)).map(entry => entry.value).filter(Boolean);
+        const narrativeValues = entries.filter(entry => narrativeLabels.has(entry.label)).map(entry => entry.value).filter(Boolean);
         const hasEvidence = pattern => supportingValues.some(value => pattern.test(value));
-        // The row label itself is meaningful, even if CRC's value cell is blank.
-        const hasOriginalCreditor = entries.some(entry =>
-            /\boriginal\s+creditor\b/i.test(entry.label) || /\boriginal\s+creditor\b/i.test(entry.value));
+        const hasNarrativeEvidence = pattern => narrativeValues.some(value => pattern.test(value));
+        // Original Creditor is meaningful only when stated in Comments or Creditor Remarks.
+        const hasOriginalCreditor = hasNarrativeEvidence(/\boriginal\s+creditor\b/i);
+        const hasNarrativeCollection = hasNarrativeEvidence(/\b(?:collection\s+account|account\s+in\s+collections?|placed\s+for\s+collection|sent\s+to\s+collections?|referred\s+to\s+collections?|assigned\s+to\s+collections?|turned\s+over\s+to\s+collections?|collection\s+agency)\b/i);
+        const chargeOffPattern = /\b(?:charge(?:d)?[ -]?offs?|charged\s+off|profit\s+and\s+loss|write[ -]?offs?|loss\s+by\s+credit\s+grantor)\b/i;
 
         if (hasEvidence(/\b(?:bankrupt(?:cy)?|chapter\s+(?:7|11|12|13)|included\s+in\s+bankruptcy|discharged\s+through\s+bankruptcy)\b/i)) return 'INCLUDED IN BANKRUPTCY';
         if (isKnownCollectionAgency(creditorName)) return 'COLLECTION';
-        // An Original Creditor row is the strongest collection indicator.
         if (hasOriginalCreditor) return 'COLLECTION';
         if (hasEvidence(/\b(?:repossess(?:ed|ion)?|involuntary\s+repossession)\b/i)) return 'Repossessed';
         if (hasEvidence(/\btransferred\b/i)) return 'Transferred';
-        if (hasEvidence(/\b(?:charge(?:d)?[ -]?offs?|charged\s+off|profit\s+and\s+loss|write[ -]?offs?|loss\s+by\s+credit\s+grantor)\b/i)) return 'CHARGE OFF';
-        // Generic collection wording on a non-agency creditor is CHARGE OFF
-        // unless the table contains Original Creditor evidence.
-        if (entries.some(entry => /collection/i.test(entry.label) || /collection/i.test(entry.value))) return 'CHARGE OFF';
+        if (hasNarrativeEvidence(chargeOffPattern)) return 'CHARGE OFF';
+        if (hasNarrativeCollection) return 'COLLECTION';
+        if (hasEvidence(chargeOffPattern)) return 'CHARGE OFF';
+        // Collection wording limited to Account Type/Status or other non-narrative
+        // fields is not proof of a collection account; retain the legacy charge-off
+        // fallback for generic collection indicators outside Comments/Remarks.
+        if (entries.some(entry => /collection/i.test(entry.label) || (evidenceLabels.has(entry.label) && /collection/i.test(entry.value)))) return 'CHARGE OFF';
 
         const statusByBureau = fieldsFor.map(entry => {
             const statusEntry = Object.entries(entry.fields).find(([label]) => normalizeLabel(label) === 'account status') ||
