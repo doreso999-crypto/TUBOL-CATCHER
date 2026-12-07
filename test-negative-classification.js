@@ -43,6 +43,7 @@ assert.equal(classify('Original Bank', {
 }), 'COLLECTION', 'Collection wording with Original Creditor details is COLLECTION');
 assert.equal(classify('Original Bank', { exp: { 'Account Rating': 'COLLECTION', 'Original Creditor Name': 'ORIGINAL BANK' } }), 'CHARGE OFF', 'Original Creditor wording outside Comments/Remarks is not collection evidence');
 assert.equal(classify('Original Bank', { exp: { 'Account Type': 'Collection Account', 'Original Creditor': '' } }), 'CHARGE OFF', 'An Original Creditor row outside Comments/Remarks is not collection evidence');
+assert.equal(classify('Original Bank', { exp: { 'Original Creditor': 'ORIGINAL BANK' } }), '', 'An Original Creditor row outside Comments/Remarks does not independently classify the account');
 assert.equal(classify('Original Bank', { exp: { 'Account Rating': 'COLLECTION', 'Comments': 'Original Creditor: ORIGINAL BANK', 'Creditor Remarks': 'CHARGED OFF ACCOUNT' } }), 'COLLECTION', 'Original Creditor in Comments/Remarks is collection evidence');
 assert.equal(classify('Original Bank', { exp: { 'Account TypeCollectionAccount StatusClosed': '' } }), 'CHARGE OFF', 'Glued table label collection evidence is detected');
 assert.equal(api.getCollectionVerificationWarning('Original Bank', 'COLLECTION'), '⚠ VERIFY COLLECTION ACCT', 'Unrecognized collection creditors receive a verification warning');
