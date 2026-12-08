@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CRC NEGATIVE SCANNER
 // @namespace    http://tampermonkey.net/
-// @version      5.21
+// @version      5.22
 // @description  Extract negative accounts, open accounts, inquiries, and previous addresses from CRC
 // @match        https://app.creditrepaircloud.com/app/clients/*
 // @grant        none
@@ -14,7 +14,7 @@
     if (window.__crcScriptInstalled) return;
     window.__crcScriptInstalled = true;
 
-    const TUBOL_CATCHER_VERSION = '5.21';
+    const TUBOL_CATCHER_VERSION = '5.22';
     // Expose the version that actually initialized (not the loader version).
     window.__tubolCatcherVersion = TUBOL_CATCHER_VERSION;
 
@@ -2072,16 +2072,16 @@ body { margin:0; background:#14171b; color:#e4e6eb; }
             <div id="crc-page-1" class="crc-page">
                 <div id="crc-negative-modes" class="crc-negative-modes" role="tablist" aria-label="Negative account modes">
                     <button type="button" id="crc-negative-mode-standard" class="active" role="tab" aria-selected="true">ALL ACCOUNTS</button>
-                    <button type="button" id="crc-negative-mode-disputed" role="tab" aria-selected="false">DISPUTED MODE</button>
+                    <button type="button" id="crc-negative-mode-disputed" role="tab" aria-selected="false">DISPUTE MODE</button>
                 </div>
                 <div id="crc-negative-standard-view">
                     <div id="crc-results"></div>
                 </div>
                 <div id="crc-negative-disputed-view" hidden>
-                    <div class="crc-dispute-tabs" role="tablist" aria-label="Disputed account categories">
-                        <button type="button" class="active" data-crc-dispute-category="delete" role="tab" aria-selected="true">DELETE <span data-crc-count="delete">0</span></button>
+                    <div class="crc-dispute-tabs" role="tablist" aria-label="Dispute account categories">
+                        <button type="button" class="active" data-crc-dispute-category="collection" role="tab" aria-selected="true">COLLECTION <span data-crc-count="collection">0</span></button>
+                        <button type="button" data-crc-dispute-category="delete" role="tab" aria-selected="false">DELETE <span data-crc-count="delete">0</span></button>
                         <button type="button" data-crc-dispute-category="updated" role="tab" aria-selected="false">UPDATED <span data-crc-count="updated">0</span></button>
-                        <button type="button" data-crc-dispute-category="bankruptcy" role="tab" aria-selected="false">BANKRUPTCY <span data-crc-count="bankruptcy">0</span></button>
                     </div>
                     <p class="crc-dispute-help">All bureau values are shown. Matching values share bureau labels. Select a card's details to see the rest of its reported fields.</p>
                     <div id="crc-dispute-results"></div>
@@ -2101,6 +2101,7 @@ body { margin:0; background:#14171b; color:#e4e6eb; }
         <!-- COPY BUTTONS (STICKY FOOTER) -->
         <div id="crc-copy-wrapper">
             <button id="crc-copy-page-1" class="crc-page-copy active">COPY NEGATIVE ACCOUNTS</button>
+            <button id="crc-download-dispute" class="crc-page-copy" type="button" hidden>DOWNLOAD TXT</button>
             <button id="crc-copy-page-2" class="crc-page-copy">COPY UNCONNECTED INQUIRIES</button>
             <button id="crc-copy-page-3" class="crc-page-copy" type="button">COPY PERSONAL INFO</button>
         </div>
@@ -2880,8 +2881,10 @@ body { margin:0; background:#14171b; color:#e4e6eb; }
     }
     function getDisputeCategory(accountType) {
         const type = String(accountType || '').toUpperCase();
-        if (/BANKRUPTCY|CHAPTER/.test(type)) return 'bankruptcy';
-        if (/COLLECTION|CHARGE OFF|REPOSSESS|TRANSFERRED|FORECLOSURE/.test(type)) return 'delete';
+        if (/COLLECTION/.test(type)) return 'collection';
+        // Charge-offs, bankruptcy-included accounts, repossessions and transfers
+        // remain together in the existing Delete category.
+        if (/BANKRUPTCY|CHAPTER|CHARGE OFF|REPOSSESS|TRANSFERRED|FORECLOSURE/.test(type)) return 'delete';
         // Include OPEN, CLOSED, PAID and unclassified negative items in Updated.
         return 'updated';
     }
@@ -3103,9 +3106,9 @@ body { margin:0; background:#14171b; color:#e4e6eb; }
         return { primary: primaryRows, details };
     }
     function buildDisputedCategories(negativeData, bankruptcyTables) {
-        const grouped = { delete: [], updated: [], bankruptcy: [] };
+        const grouped = { collection: [], delete: [], updated: [] };
         (negativeData || []).forEach(item => grouped[getDisputeCategory(item.account_type)].push(item));
-        (bankruptcyTables || []).forEach(item => grouped.bankruptcy.push(item));
+        (bankruptcyTables || []).forEach(item => grouped.delete.push(item));
         Object.keys(grouped).forEach(key => { grouped[key] = sortDisputeItems(grouped[key]); });
         return grouped;
     }
@@ -3964,9 +3967,11 @@ function extractInquiries() {
         put(titleBox, make('h1', '', 'Full-page report preview'));
         put(titleBox, make('div', 'crc-preview-meta',
             'Snapshot from your current report · ' + new Date().toLocaleString()));
-        const copyButton = put(put(header, make('div', 'crc-preview-actions')),
-            make('button', 'crc-preview-copy', 'Copy current view'));
+        const previewActions = put(header, make('div', 'crc-preview-actions'));
+        const copyButton = put(previewActions, make('button', 'crc-preview-copy', 'Copy current view'));
         copyButton.type = 'button';
+        const downloadButton = put(previewActions, make('button', 'crc-preview-copy', 'Download TXT'));
+        downloadButton.type = 'button';
 
         const toolbar = put(layout, make('div','crc-preview-toolbar'));
         const layoutControl = put(toolbar,make('div','crc-preview-layout-control'));
@@ -4198,8 +4203,8 @@ function extractInquiries() {
         const mainTabs = new Map();
         let activePage = pageNames.includes(snapshot.activePage) ? snapshot.activePage : 'negative';
         let negativeMode = snapshot.negativeMode === 'disputed' ? 'disputed' : 'standard';
-        let disputedCategory = ['delete','updated','bankruptcy'].includes(snapshot.disputedCategory)
-            ? snapshot.disputedCategory : 'delete';
+        let disputedCategory = ['collection','delete','updated'].includes(snapshot.disputedCategory)
+            ? snapshot.disputedCategory : 'collection';
         let inquiryMode = ['inquiries','open','new'].includes(snapshot.inquiryMode)
             ? snapshot.inquiryMode : 'inquiries';
 
@@ -4225,20 +4230,20 @@ function extractInquiries() {
             disputed: makePane(pages.negative)
         };
         negativeTabs.set('standard', makeTab(negativeTabsNav,'All accounts',()=>selectNegativeMode('standard')));
-        negativeTabs.set('disputed', makeTab(negativeTabsNav,'Disputed Mode',()=>selectNegativeMode('disputed')));
+        negativeTabs.set('disputed', makeTab(negativeTabsNav,'Dispute Mode',()=>selectNegativeMode('disputed')));
         addIntro(negativePanes.standard,
             'Preferred-bureau summary from the extractor. Use Settings in the original tab to change priority.');
         const standardList=cloneList(snapshot.negativeResults, negativePanes.standard);
 
         const disputeNav = put(negativePanes.disputed, make('div', 'crc-preview-subnav'));
         disputeNav.setAttribute('role','tablist');
-        const disputeLabels = {delete:'Delete',updated:'Updated',bankruptcy:'Bankruptcy'};
+        const disputeLabels = {collection:'Collection',delete:'Delete',updated:'Updated'};
         const disputeButtons = new Map();
         addIntro(negativePanes.disputed,
             'All bureau values; identical values share labels. Expand Other reported data to see additional fields.');
         const disputeContent = put(negativePanes.disputed, make('div'));
         disputeContent.id = 'crc-dispute-results';
-        ['delete','updated','bankruptcy'].forEach(key => {
+        ['collection','delete','updated'].forEach(key => {
             const count = (snapshot.disputeCategories[key] || []).length;
             disputeButtons.set(key,makeTab(disputeNav,disputeLabels[key] + ' (' + count + ')',
                 ()=>selectDisputedCategory(key)));
@@ -4571,10 +4576,10 @@ function extractInquiries() {
             }
             if(activePage==='negative') {
                 navButton('All accounts',negativeMode==='standard',()=>selectNegativeMode('standard'));
-                navButton('Disputed Mode',negativeMode==='disputed',()=>selectNegativeMode('disputed'));
+                navButton('Dispute Mode',negativeMode==='disputed',()=>selectNegativeMode('disputed'));
                 if(negativeMode==='disputed') {
                     put(tableModeNav,make('span','crc-preview-meta','Category:'));
-                    for(const [key,label] of Object.entries({delete:'Delete',updated:'Updated',bankruptcy:'Bankruptcy'})) {
+                    for(const [key,label] of Object.entries({collection:'Collection',delete:'Delete',updated:'Updated'})) {
                         navButton(label,disputedCategory===key,()=>selectDisputedCategory(key));
                     }
                 }
@@ -4641,6 +4646,20 @@ function extractInquiries() {
                 : (snapshot.disputeCategories[disputedCategory] || [])
                     .map(formatDisputedAccountCopy).join('\n\n');
         }
+        downloadButton.addEventListener('click', () => {
+            const content = activeCopyText() || '';
+            const blob = new previewWindow.Blob([content], { type: 'text/plain;charset=utf-8' });
+            const url = previewWindow.URL.createObjectURL(blob);
+            const link = make('a');
+            link.href = url;
+            link.download = activePage === 'negative' && negativeMode === 'disputed'
+                ? 'tubol-catcher-' + disputedCategory + '-accounts.txt'
+                : 'tubol-catcher-report-view.txt';
+            doc.body.appendChild(link);
+            link.click();
+            link.remove();
+            previewWindow.URL.revokeObjectURL(url);
+        });
         copyButton.addEventListener('click', async () => {
             const copy = activeCopyText();
             let copied = false;
@@ -4930,9 +4949,9 @@ function extractInquiries() {
         const standardModeButton = panel.querySelector('#crc-negative-mode-standard');
         const disputedModeButton = panel.querySelector('#crc-negative-mode-disputed');
         const disputeTabButtons = [...panel.querySelectorAll('[data-crc-dispute-category]')];
-        const categoryLabels = { delete: 'DELETE', updated: 'UPDATED', bankruptcy: 'BANKRUPTCY' };
+        const categoryLabels = { collection: 'COLLECTION', delete: 'DELETE', updated: 'UPDATED' };
         let disputedModeActive = false;
-        let disputeCategory = 'delete';
+        let disputeCategory = 'collection';
         let copyTextDisputed = '';
 
         Object.keys(disputeCategories).forEach(key => {
@@ -4970,6 +4989,7 @@ function extractInquiries() {
             disputedModeButton.classList.toggle('active', active);
             standardModeButton.setAttribute('aria-selected', String(!active));
             disputedModeButton.setAttribute('aria-selected', String(active));
+            panel.querySelector('#crc-download-dispute').hidden = !active;
             if (active) renderDisputedCategory();
             else panel.querySelector('#crc-copy-page-1').textContent = negativeCopyButtonLabel();
         }
@@ -5774,6 +5794,18 @@ function extractInquiries() {
             copyAccountText(disputedModeActive ? copyTextDisputed : copyTextNegative,
                 this, negativeCopyButtonLabel);
         };
+        panel.querySelector('#crc-download-dispute').addEventListener('click', () => {
+            if (!disputedModeActive) return;
+            const blob = new Blob([copyTextDisputed || ''], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'tubol-catcher-' + disputeCategory + '-accounts.txt';
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            URL.revokeObjectURL(url);
+        });
 
         copyButtons[1].onclick = function() {
             const text = btnOpenAccounts.classList.contains('active')
