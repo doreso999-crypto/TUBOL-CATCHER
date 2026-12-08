@@ -3082,7 +3082,7 @@ body { margin:0; background:#14171b; color:#e4e6eb; }
 
     function getDisputeFieldGroups(record) {
         const byBureau = record.bureau_fields || {};
-        const bankruptcy = getDisputeCategory(record.account_type) === 'bankruptcy';
+        const bankruptcy = /BANKRUPTCY|CHAPTER/i.test(String(record.account_type || ''));
         const primary = bankruptcy
             ? [{ label:'Reference', names:['Reference','Reference #'] },
                { label:'Date filed / reported', names:['Date Filed/Reported','Date Filed','Date Reported'] },
