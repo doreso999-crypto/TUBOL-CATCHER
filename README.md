@@ -1,3 +1,17 @@
+## Dispute Mode, separate collections and TXT export (v5.22)
+
+- Renamed the Negative-tab mode label to **DISPUTE MODE**.
+- Added a dedicated **COLLECTION** category. **DELETE** now groups charge-offs,
+  bankruptcy-included accounts, repossessions, transferred accounts and
+  foreclosures; **UPDATED** remains separate.
+- Added **DOWNLOAD TXT** for the selected category in the floating extractor,
+  plus **Download TXT** in the full-page preview. Exports include all populated
+  bureau fields, including expanded details.
+- Bankruptcy public-record tables remain included in the combined **DELETE**
+  category so they are not lost from the dispute workflow.
+
+Run `node test-disputed-mode.js` to verify category separation and TXT controls.
+
 ## Negative classification correction and client-history removal (v5.21)
 
 - Removed the CRC client report-history feature, including its IndexedDB
@@ -219,9 +233,11 @@ Click the **↗ Open full-page report preview** button in the extractor's top
 bar, beside **Minimize**. A separate browser tab opens with a spacious,
 responsive report preview instead of the 440px-wide floating panel.
 
-- **Negative accounts** has **All accounts** and **Disputed Mode** views.
-  Disputed Mode has **Delete**, **Updated**, and **Bankruptcy** categories,
-  including expandable bureau-specific details.
+- **Negative accounts** has **All accounts** and **Dispute Mode** views.
+  Dispute Mode has **Collection**, **Delete**, and **Updated** categories,
+  including expandable bureau-specific details. Delete groups charge-offs,
+  bankruptcy-included accounts, repossessions, transferred accounts and
+  foreclosures.
 - **Inquiries** has **Inquiries**, **Open accounts**, and **New inquiries**.
   The currently selected inquiry cutoff and copy preferences are reflected
   in the snapshot. Bureau sections remain expandable.
@@ -265,19 +281,18 @@ regular **NEGATIVE → ALL ACCOUNTS** view; the other bureaus act as fallback
 when that field is missing. Changes refresh the regular view immediately and
 are saved only as a browser preference.
 
-### NEGATIVE → DISPUTED MODE
+### NEGATIVE → DISPUTE MODE
 
-Switch from **ALL ACCOUNTS** to **DISPUTED MODE** for a compact, alphabetically
+Switch from **ALL ACCOUNTS** to **DISPUTE MODE** for a compact, alphabetically
 sorted, three-category view:
 
-- **DELETE** — collection, charge-off, repossession, transferred and
-  foreclosure accounts
+- **COLLECTION** — accounts classified as collections
+- **DELETE** — charge-offs, repossessions, transferred and foreclosure accounts,
+  plus bankruptcy public records and accounts included in bankruptcy
 - **UPDATED** — open, closed, paid, or otherwise unclassified negative
   accounts, so no extracted negative table is silently discarded
-- **BANKRUPTCY** — bankruptcy public records and negative entries classified
-  as included in bankruptcy
 
-**Disputed Mode does not use the bureau-priority preference.** It captures
+**Dispute Mode does not use the bureau-priority preference.** It captures
 every populated field from each reporting credit bureau within each extracted
 negative-account table, plus bankruptcy public-record tables. Each card shows
 account numbers and balances, and **Other reported data** expands to show
