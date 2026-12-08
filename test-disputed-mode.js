@@ -88,10 +88,10 @@ const rendered=api.renderDisputeAccountCard(account);
 assert.equal(rendered.tag,'article');
 assert(rendered.children.some(child=>child.tag==='details'));
 const categorySamples={
-    'COLLECTION':'delete','CHARGE OFF':'delete','Repossessed':'delete',
+    'COLLECTION':'collection','CHARGE OFF':'delete','Repossessed':'delete',
     'Transferred':'delete','Foreclosure':'delete',
     'OPEN LP':'updated','CLOSED LP':'updated','PAID LP':'updated',
-    'INCLUDED IN BANKRUPTCY':'bankruptcy','Bankruptcy':'bankruptcy','':'updated'
+    'INCLUDED IN BANKRUPTCY':'delete','Bankruptcy':'delete','':'updated'
 };
 for(const [type,group] of Object.entries(categorySamples))assert.equal(api.getDisputeCategory(type),group,type);
 const items=[
@@ -103,9 +103,9 @@ const items=[
 const categories=api.buildDisputedCategories(items,[
     {account:'Bankruptcy',account_type:'Bankruptcy',bureau_fields:fields}
 ]);
-assert.deepEqual(categories.delete.map(x=>x.account),['Alpha','Zebra']);
+assert.deepEqual(categories.collection.map(x=>x.account),['Zebra']);
+assert.deepEqual(categories.delete.map(x=>x.account),['Alpha','Bankruptcy']);
 assert.equal(categories.updated.length,2);
-assert.equal(categories.bankruptcy.length,1);
 
 // A bankruptcy table is one case with its separate Experian / Equifax / TU
 // information, not three separate rows that lose cross-bureau context.
@@ -130,8 +130,11 @@ assert.deepEqual(api.getDisputeFieldGroups(bankruptcies[0]).primary[2].lines,
 // inquiries or the default Negative tab.
 assert(scanner.includes('id="crc-bureau-priority"'));
 assert(scanner.includes('id="crc-negative-mode-disputed"'));
-for(const id of ['delete','updated','bankruptcy'])
+for(const id of ['collection','delete','updated'])
     assert(scanner.includes('data-crc-dispute-category="'+id+'"'));
+assert(scanner.includes('DISPUTE MODE'));
+assert(scanner.includes("link.download = 'tubol-catcher-' + disputeCategory + '-accounts.txt'"));
+assert(scanner.includes("Download TXT"));
 assert(scanner.includes("copyAccountText(disputedModeActive ? copyTextDisputed : copyTextNegative"));
 assert(scanner.includes("renderNegativeStandard();"));
 assert(scanner.includes("const bankruptcyTables = extractBankruptcyTables();"));
