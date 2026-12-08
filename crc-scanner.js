@@ -1986,7 +1986,7 @@ body { margin:0; background:#14171b; color:#e4e6eb; }
                     <option value="experian">Experian first</option>
                     <option value="transunion">TransUnion first</option>
                 </select>
-                <div class="crc-settings-note">Controls which bureau supplies account numbers, balances and other single-value fields in the regular Negative view. Other bureaus are used if the preferred bureau has no value. Disputed Mode always shows all reported bureaus, regardless of this setting.</div>
+                <div class="crc-settings-note">Controls which bureau supplies account numbers, balances and other single-value fields in the regular Negative view. Other bureaus are used if the preferred bureau has no value. Dispute Mode always shows all reported bureaus, regardless of this setting.</div>
                 <div class="crc-settings-section-title">Extractor appearance</div>
                 <label for="crc-panel-opacity">Extractor opacity</label>
                 <div id="crc-opacity-row">
@@ -4040,7 +4040,7 @@ function extractInquiries() {
         addSelect('bureauPriority','Preferred bureau for regular Negative view',[
             ['equifax','Equifax first'],['experian','Experian first'],
             ['transunion','TransUnion first']
-        ],'Disputed Mode always shows all bureaus, regardless of priority.');
+        ],'Dispute Mode always shows all bureaus, regardless of priority.');
         const displayChoices = [
             ['modern','Modern — uppercase and bureau labels'],
             ['legacy','Legacy — grouped original names']
@@ -4989,7 +4989,9 @@ function extractInquiries() {
             disputedModeButton.classList.toggle('active', active);
             standardModeButton.setAttribute('aria-selected', String(!active));
             disputedModeButton.setAttribute('aria-selected', String(active));
-            panel.querySelector('#crc-download-dispute').hidden = !active;
+            const downloadDisputeButton = panel.querySelector('#crc-download-dispute');
+            downloadDisputeButton.hidden = !active;
+            downloadDisputeButton.classList.toggle('active', active);
             if (active) renderDisputedCategory();
             else panel.querySelector('#crc-copy-page-1').textContent = negativeCopyButtonLabel();
         }
