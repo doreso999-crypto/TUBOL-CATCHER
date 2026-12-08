@@ -111,9 +111,9 @@ const employers=origin('crc-employers','Employer Name');
 const snap={
     negativeResults:neg,
     disputeCategories:{
-        delete:[{account:'Deleted Candidate'}],
-        updated:[{account:'Updated Candidate'}],
-        bankruptcy:[{account:'Bankruptcy Record'}]
+        collection:[{account:'Collection Candidate'}],
+        delete:[{account:'Deleted Candidate'},{account:'Bankruptcy Record'}],
+        updated:[{account:'Updated Candidate'}]
     },
     inquiriesView:inquiries,openAccountsView:open,newInquiriesView:recent,
     addressesView:addresses,employersView:employers,
@@ -121,7 +121,7 @@ const snap={
     copyOpenAccounts:'OPEN ACCOUNT ORIGINAL',copyNewInquiries:'NEW ORIGINAL',
     copyPersonalInfo:'PERSONAL ORIGINAL',
     beforeDate:'2025-01-01',activePage:'negative',
-    negativeMode:'disputed',disputedCategory:'delete',inquiryMode:'new'
+    negativeMode:'disputed',disputedCategory:'collection',inquiryMode:'new'
 };
 const makeDisputeCard=item=>origin('crc-dispute-card',item.account);
 const copyDispute=item=>item.account+' xxx123(exp-equ)';
@@ -163,10 +163,10 @@ assert(doc.head.children[0].textContent.includes('max-width:1160px'));
 assert.equal(focusCount,1);
 assert.equal(preview.pages.negative.hidden,false);
 assert.equal(preview.pages.inquiries.hidden,true);
-assert.equal(preview.activeCopyText(),'Deleted Candidate xxx123(exp-equ)');
+assert.equal(preview.activeCopyText(),'Collection Candidate xxx123(exp-equ)');
 
-preview.selectDisputedCategory('bankruptcy');
-assert.equal(preview.activeCopyText(),'Bankruptcy Record xxx123(exp-equ)');
+preview.selectDisputedCategory('delete');
+assert.equal(preview.activeCopyText(),'Deleted Candidate xxx123(exp-equ)\n\nBankruptcy Record xxx123(exp-equ)');
 preview.selectNegativeMode('standard');
 assert.equal(preview.activeCopyText(),'NEGATIVE ORIGINAL');
 preview.selectPage('inquiries');
@@ -185,6 +185,8 @@ await bureauClone.click();
 assert.equal(bureauClone.attributes['aria-expanded'],'false','Preview bureau headers must work');
 preview.selectPage('personal');
 assert.equal(preview.activeCopyText(),'PERSONAL ORIGINAL');
+const downloadButton=doc.body.querySelectorAll('.crc-preview-copy')[1];
+assert(downloadButton,'A Download TXT action must be visible in the full-page preview');
 const button=doc.body.querySelector('.crc-preview-copy');
 assert(button,'A copy-current-view action must be visible');
 await button.click();
@@ -198,7 +200,7 @@ preview.setDisplayLayout('table');
 assert.equal(fakeStorage.get('tubol-crc-preview-layout-v1'),'table');
 assert.equal(preview.pages.personal.hidden,true,'Table mode hides card view');
 assert(doc.body.querySelector('.crc-preview-table-pane'));
-// The Table view must still expose the nested Disputed Mode categories
+// The Table view must still expose the nested Dispute Mode categories
 // and inquiry subtabs, without returning to Grid first.
 preview.selectPage('negative');
 preview.selectNegativeMode('disputed');
