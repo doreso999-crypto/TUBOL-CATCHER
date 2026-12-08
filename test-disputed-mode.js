@@ -11,7 +11,7 @@ function between(a,b) {
 }
 const state=between("    const CRC_BUREAU_PRIORITY_KEY = ",
     "    function clampPanelOpacity");
-const collection=between("    // Capture all populated row values",
+const collection=between("    function readCrcCellValue(cell) {",
     "    function extractData() {");
 const bankruptcy=between("    // Bankruptcy grids are one record each",
     "    function extractBankruptcies() {");
