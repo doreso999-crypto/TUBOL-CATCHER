@@ -5746,6 +5746,10 @@ function extractInquiries() {
         ];
 
         function switchPage(pageIndex) {
+            const downloadDisputeButton = panel.querySelector('#crc-download-dispute');
+            const showDisputeDownload = pageIndex === 0 && disputedModeActive;
+            downloadDisputeButton.hidden = !showDisputeDownload;
+            downloadDisputeButton.classList.toggle('active', showDisputeDownload);
             pages.forEach((page, index) => {
                 page.style.display = index === pageIndex ? "block" : "none";
             });
