@@ -2082,6 +2082,7 @@ body { margin:0; background:#14171b; color:#e4e6eb; }
                         <button type="button" class="active" data-crc-dispute-category="collection" role="tab" aria-selected="true">COLLECTION <span data-crc-count="collection">0</span></button>
                         <button type="button" data-crc-dispute-category="delete" role="tab" aria-selected="false">DELETE <span data-crc-count="delete">0</span></button>
                         <button type="button" data-crc-dispute-category="updated" role="tab" aria-selected="false">UPDATED <span data-crc-count="updated">0</span></button>
+                        <button type="button" data-crc-dispute-category="bankruptcy" role="tab" aria-selected="false">BANKRUPTCY <span data-crc-count="bankruptcy">0</span></button>
                     </div>
                     <p class="crc-dispute-help">All bureau values are shown. Matching values share bureau labels. Select a card's details to see the rest of its reported fields.</p>
                     <div id="crc-dispute-results"></div>
@@ -3106,9 +3107,9 @@ body { margin:0; background:#14171b; color:#e4e6eb; }
         return { primary: primaryRows, details };
     }
     function buildDisputedCategories(negativeData, bankruptcyTables) {
-        const grouped = { collection: [], delete: [], updated: [] };
+        const grouped = { collection: [], delete: [], updated: [], bankruptcy: [] };
         (negativeData || []).forEach(item => grouped[getDisputeCategory(item.account_type)].push(item));
-        (bankruptcyTables || []).forEach(item => grouped.delete.push(item));
+        (bankruptcyTables || []).forEach(item => grouped.bankruptcy.push(item));
         Object.keys(grouped).forEach(key => { grouped[key] = sortDisputeItems(grouped[key]); });
         return grouped;
     }
@@ -4203,7 +4204,7 @@ function extractInquiries() {
         const mainTabs = new Map();
         let activePage = pageNames.includes(snapshot.activePage) ? snapshot.activePage : 'negative';
         let negativeMode = snapshot.negativeMode === 'disputed' ? 'disputed' : 'standard';
-        let disputedCategory = ['collection','delete','updated'].includes(snapshot.disputedCategory)
+        let disputedCategory = ['collection','delete','updated','bankruptcy'].includes(snapshot.disputedCategory)
             ? snapshot.disputedCategory : 'collection';
         let inquiryMode = ['inquiries','open','new'].includes(snapshot.inquiryMode)
             ? snapshot.inquiryMode : 'inquiries';
@@ -4237,13 +4238,13 @@ function extractInquiries() {
 
         const disputeNav = put(negativePanes.disputed, make('div', 'crc-preview-subnav'));
         disputeNav.setAttribute('role','tablist');
-        const disputeLabels = {collection:'Collection',delete:'Delete',updated:'Updated'};
+        const disputeLabels = {collection:'Collection',delete:'Delete',updated:'Updated',bankruptcy:'Bankruptcy'};
         const disputeButtons = new Map();
         addIntro(negativePanes.disputed,
             'All bureau values; identical values share labels. Expand Other reported data to see additional fields.');
         const disputeContent = put(negativePanes.disputed, make('div'));
         disputeContent.id = 'crc-dispute-results';
-        ['collection','delete','updated'].forEach(key => {
+        ['collection','delete','updated','bankruptcy'].forEach(key => {
             const count = (snapshot.disputeCategories[key] || []).length;
             disputeButtons.set(key,makeTab(disputeNav,disputeLabels[key] + ' (' + count + ')',
                 ()=>selectDisputedCategory(key)));
@@ -4579,7 +4580,7 @@ function extractInquiries() {
                 navButton('Dispute Mode',negativeMode==='disputed',()=>selectNegativeMode('disputed'));
                 if(negativeMode==='disputed') {
                     put(tableModeNav,make('span','crc-preview-meta','Category:'));
-                    for(const [key,label] of Object.entries({collection:'Collection',delete:'Delete',updated:'Updated'})) {
+                    for(const [key,label] of Object.entries({collection:'Collection',delete:'Delete',updated:'Updated',bankruptcy:'Bankruptcy'})) {
                         navButton(label,disputedCategory===key,()=>selectDisputedCategory(key));
                     }
                 }
@@ -4949,7 +4950,7 @@ function extractInquiries() {
         const standardModeButton = panel.querySelector('#crc-negative-mode-standard');
         const disputedModeButton = panel.querySelector('#crc-negative-mode-disputed');
         const disputeTabButtons = [...panel.querySelectorAll('[data-crc-dispute-category]')];
-        const categoryLabels = { collection: 'COLLECTION', delete: 'DELETE', updated: 'UPDATED' };
+        const categoryLabels = { collection: 'COLLECTION', delete: 'DELETE', updated: 'UPDATED', bankruptcy: 'BANKRUPTCY' };
         let disputedModeActive = false;
         let disputeCategory = 'collection';
         let copyTextDisputed = '';
