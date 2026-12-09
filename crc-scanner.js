@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CRC NEGATIVE SCANNER
 // @namespace    http://tampermonkey.net/
-// @version      5.22
+// @version      5.23
 // @description  Extract negative accounts, open accounts, inquiries, and previous addresses from CRC
 // @match        https://app.creditrepaircloud.com/app/clients/*
 // @grant        none
@@ -14,7 +14,7 @@
     if (window.__crcScriptInstalled) return;
     window.__crcScriptInstalled = true;
 
-    const TUBOL_CATCHER_VERSION = '5.22';
+    const TUBOL_CATCHER_VERSION = '5.23';
     // Expose the version that actually initialized (not the loader version).
     window.__tubolCatcherVersion = TUBOL_CATCHER_VERSION;
 
@@ -5966,6 +5966,48 @@ function extractInquiries() {
         });
     }
 
+    // Move the CRC page to its lowest scroll position before scanning.
+    // CRC may place the report inside a scrollable application container,
+    // so move every currently scrollable region and repeat while content loads.
+    async function scrollCrcPageToBottom(timeoutMs = 8000) {
+        const startedAt = Date.now();
+        let stablePasses = 0;
+        let previousState = '';
+
+        while (Date.now() - startedAt < timeoutMs && stablePasses < 3) {
+            const scrollables = [document.scrollingElement, document.documentElement, document.body];
+            document.querySelectorAll('body *').forEach(element => {
+                const style = window.getComputedStyle(element);
+                const canScroll = /(auto|scroll|overlay)/.test(style.overflowY) &&
+                    element.scrollHeight > element.clientHeight + 2;
+                if (canScroll) scrollables.push(element);
+            });
+
+            const uniqueScrollables = [...new Set(scrollables.filter(Boolean))];
+            uniqueScrollables.forEach(element => {
+                if (element === document.scrollingElement ||
+                    element === document.documentElement ||
+                    element === document.body) {
+                    window.scrollTo(0, Math.max(
+                        document.documentElement.scrollHeight,
+                        document.body ? document.body.scrollHeight : 0
+                    ));
+                } else {
+                    element.scrollTop = element.scrollHeight;
+                }
+            });
+
+            await new Promise(resolve => setTimeout(resolve, 250));
+
+            const state = uniqueScrollables.map(element =>
+                element.scrollTop + ':' + element.scrollHeight + ':' + element.clientHeight
+            ).join('|') + ':' + document.documentElement.scrollHeight;
+            if (state === previousState) stablePasses++;
+            else stablePasses = 0;
+            previousState = state;
+        }
+    }
+
     // Create scan button if not already present
     if (!document.getElementById('crc-scan-btn')) {
         let scanButton = document.createElement("button");
@@ -5981,6 +6023,9 @@ function extractInquiries() {
             const prevText = this.textContent;
             this.textContent = 'Scanning...';
             try {
+                // Reach the end of the report first, allowing lazy-loaded sections
+                // and newly inserted content to settle before expanding negatives.
+                await scrollCrcPageToBottom();
                 expandNegativeDetails();
                 await waitForNoMoreShowMore(5000, 150);
                 // Allow React to finish inserting cells after the detail toggle.
