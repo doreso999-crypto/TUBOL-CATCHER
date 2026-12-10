@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CRC NEGATIVE SCANNER
 // @namespace    http://tampermonkey.net/
-// @version      5.23
+// @version      5.24
 // @description  Extract negative accounts, open accounts, inquiries, and previous addresses from CRC
 // @match        https://app.creditrepaircloud.com/app/clients/*
 // @grant        none
@@ -14,7 +14,7 @@
     if (window.__crcScriptInstalled) return;
     window.__crcScriptInstalled = true;
 
-    const TUBOL_CATCHER_VERSION = '5.23';
+    const TUBOL_CATCHER_VERSION = '5.24';
     // Expose the version that actually initialized (not the loader version).
     window.__tubolCatcherVersion = TUBOL_CATCHER_VERSION;
 
@@ -4654,7 +4654,7 @@ function extractInquiries() {
             const link = make('a');
             link.href = url;
             link.download = activePage === 'negative' && negativeMode === 'disputed'
-                ? 'tubol-catcher-' + disputedCategory + '-accounts.txt'
+                ? buildDisputeFilename(disputedCategory, snapshot.clientName)
                 : 'tubol-catcher-report-view.txt';
             doc.body.appendChild(link);
             link.click();
@@ -4757,6 +4757,21 @@ function extractInquiries() {
             if (name) return name;
         }
         return '';
+    }
+
+    function buildDisputeFilename(category, clientName) {
+        const nameParts = String(clientName || '').trim().split(/\\s+/).filter(Boolean);
+        const clientLabel = nameParts.length
+            ? nameParts[0] + (nameParts.length > 1 ? ' ' + nameParts[nameParts.length - 1].charAt(0).toUpperCase() : '')
+            : 'Client';
+        const safeClientLabel = clientLabel.replace(/[\\\\/:*?"<>|]/g, '').trim() || 'Client';
+        const categoryCode = ({
+            collection: 'COLL',
+            bankruptcy: 'BK',
+            updated: 'LP',
+            delete: 'DELETE'
+        })[String(category || '').toLowerCase()] || String(category || 'DISPUTE').toUpperCase();
+        return safeClientLabel + ' - readme - ' + categoryCode + '.txt';
     }
 
     function setExtractorClientHeading(panel, reportDocument = document, reportWindow = window) {
@@ -5807,7 +5822,7 @@ function extractInquiries() {
             const url = URL.createObjectURL(blob);
             const link = document.createElement('a');
             link.href = url;
-            link.download = 'tubol-catcher-' + disputeCategory + '-accounts.txt';
+            link.download = buildDisputeFilename(disputeCategory, getCurrentClientName());
             document.body.appendChild(link);
             link.click();
             link.remove();
@@ -5839,6 +5854,7 @@ function extractInquiries() {
             }
             try {
                 renderFullPageReportPreview(previewWindow, {
+                    clientName: getCurrentClientName(),
                     negativeResults: results,
                     disputeCategories,
                     inquiriesView,
